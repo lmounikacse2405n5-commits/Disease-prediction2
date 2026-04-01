@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Disease Prediction System</title>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Poppins',sans-serif;background:#eef6f9;}
+nav{display:flex;justify-content:space-between;align-items:center;padding:15px 40px;background:#0a7ea4;color:#fff;}
+.container{max-width:1000px;margin:30px auto;padding:20px;}
+.form-box{background:#fff;padding:30px;border-radius:15px;box-shadow:0 5px 15px rgba(0,0,0,0.1);}
+input,select{width:100%;padding:12px;margin:10px 0;border-radius:8px;border:1px solid #ccc;}
+.symptoms{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:10px;}
+.symptoms label{background:#f1f9fc;padding:10px;border-radius:8px;border:1px solid #cce7f0;cursor:pointer;display:flex;align-items:center;gap:10px;transition:0.3s;}
+.symptoms label:hover{background:#d9f1f7;}
+.btn-group{display:flex;gap:10px;margin-top:20px;}
+button{flex:1;background:#0a7ea4;color:#fff;border:none;padding:15px;border-radius:10px;cursor:pointer;font-size:16px;transition:0.3s;}
+button:hover{background:#065d7a;}
+.result-modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);}
+.modal-content{background:#fff;padding:30px;width:400px;margin:100px auto;border-radius:15px;text-align:center;}
+.high{color:red;}
+.medium{color:orange;}
+.low{color:green;}
+#map{height:400px;margin-top:20px;border-radius:10px;}
+</style>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+</head>
+<body>
+
+<nav>
+<h2>🏥 HealthCare AI</h2>
+</nav>
+
+<div class="container">
+<div class="form-box">
+
+<h2>Patient Details</h2>
+
+<form onsubmit="predictDisease(event)">
+
+<input type="text" id="name" placeholder="Full Name" required />
+<input type="number" id="age" placeholder="Age" required />
+
+<select id="gender" required>
+  <option value="">Select Gender</option>
+  <option>Male</option>
+  <option>Female</option>
+</select>
+
+<input type="text" id="address" placeholder="Enter Address (Optional)" />
+
+<h3>Select Symptoms:</h3>
+<div class="symptoms">
+  <label><input type="checkbox" value="fever" /> Fever</label>
+  <label><input type="checkbox" value="cough" /> Cough</label>
+  <label><input type="checkbox" value="fatigue" /> Fatigue</label>
+  <label><input type="checkbox" value="headache" /> Headache</label>
+  <label><input type="checkbox" value="breath" /> Breath Issue</label>
+  <label><input type="checkbox" value="chest" /> Chest Pain</label>
+  <label><input type="checkbox" value="nausea" /> Nausea</label>
+  <label><input type="checkbox" value="diarrhea" /> Diarrhea</label>
+  <label><input type="checkbox" value="taste" /> Loss of Taste</label>
+</div>
+
+<input type="text" id="extraSymptoms" placeholder="Enter additional symptoms (comma separated)" />
+<input type="file" id="files" multiple />
+
+<div class="btn-group">
+  <button type="submit">Predict Disease</button>
+  <button type="button" onclick="showHospitals()">Nearby Hospitals</button>
+  <button type="button" onclick="useMyLocation()">Use My Location</button>
+</div>
+
+</form>
+
+<div id="map"></div>
+
+</div>
+</div>
+
+<div class="result-modal" id="modal">
+  <div class="modal-content">
+    <h2>Prediction Result</h2>
+    <h3 id="disease"></h3>
+    <p id="advice"></p>
+    <br />
+    <button onclick="closeModal()">Close</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+<script>
+function predictDisease(event) {
+  event.preventDefault();
+  let symptoms=[];
+  document.querySelectorAll("input[type=checkbox]:checked").forEach(cb=>symptoms.push(cb.value));
+  let extra=document.getElementById("extraSymptoms").value.toLowerCase();
+  if(extra) symptoms=symptoms.concat(extra.split(","));
+  if(symptoms.length===0){alert("Select or enter symptoms!"); return;}
+  let disease="",advice="",risk="";
+  if(symptoms.includes("fever")&&symptoms.includes("cough")&&symptoms.includes("taste")){disease="COVID-19";advice="Get tested immediately";risk="high";}
+  else if(symptoms.includes("fever")&&symptoms.includes("fatigue")){disease="Viral Fever";advice="Take rest and hydration";risk="medium";}
+  else if(symptoms.includes("chest")||symptoms.includes("breath")){disease="Heart/Lung Issue";advice="Emergency consultation required";risk="high";}
+  else if(symptoms.includes("nausea")||symptoms.includes("diarrhea")){disease="Food Poisoning";advice="Drink fluids & consult doctor";risk="medium";}
+  else{disease="Mild Illness";advice="Basic care needed";risk="low";}
+  let d=document.getElementById("disease"); d.innerText=disease; d.className=risk;
+  document.getElementById("advice").innerText=advice;
+  document.getElementById("modal").style.display="block";
+}
+
+function showHospitals() {
+  let address=document.getElementById("address").value.trim();
+  if(!address){alert("Please enter a city or click 'Use My Location'"); return;}
+  geocodeAndShow(address);
+}
+
+function useMyLocation() {
+  if(!navigator.geolocation){alert("Geolocation not supported"); return;}
+  navigator.geolocation.getCurrentPosition(pos=>{
+    let lat=pos.coords.latitude;
+    let lon=pos.coords.longitude;
+    showHospitalsAt(lat,lon);
+  }, err=>{alert("Could not get location. Allow location access.");});
+}
+
+function geocodeAndShow(address) {
+  fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}`,{
+    headers:{'User-Agent':'HealthCareAI-App'}
+  })
+  .then(res=>res.json())
+  .then(data=>{
+    if(!data.length){alert("Location not found. Try full city name."); return;}
+    let lat=parseFloat(data[0].lat);
+    let lon=parseFloat(data[0].lon);
+    showHospitalsAt(lat,lon);
+  })
+  .catch(()=>alert("Error fetching location data"));
+}
+
+function showHospitalsAt(lat,lon) {
+  let query=`[out:json];node["amenity"="hospital"](around:5000,${lat},${lon});out;`;
+  fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:query})
+  .then(res=>res.json())
+  .then(result=>{
+    if(!result.elements.length){alert("No hospitals found nearby."); return;}
+    // Initialize or reset map
+    if(window.hospitalMap){
+      window.hospitalMap.setView([lat,lon],13);
+      window.hospitalMarkers.forEach(m=>hospitalMap.removeLayer(m));
+      window.hospitalMarkers=[];
+      if(window.hospitalCircle) hospitalMap.removeLayer(window.hospitalCircle);
+    } else {
+      window.hospitalMap=L.map("map").setView([lat,lon],13);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:'&copy; OpenStreetMap contributors'}).addTo(window.hospitalMap);
+      window.hospitalMarkers=[];
+    }
+    // Draw 5km radius circle
+    window.hospitalCircle=L.circle([lat,lon],{radius:5000,color:'blue',fillColor:'#add8e6',fillOpacity:0.2}).addTo(window.hospitalMap);
+    // Add hospital markers
+    result.elements.slice(0,10).forEach(place=>{
+      let name=place.tags.name || "Unnamed Hospital";
+      let marker=L.marker([place.lat,place.lon]).addTo(window.hospitalMap).bindPopup(`<b>${name}</b>`);
+      window.hospitalMarkers.push(marker);
+    });
+    alert(`Showing ${window.hospitalMarkers.length} hospitals within 5 km radius`);
+  })
+  .catch(()=>alert("Error fetching hospitals data."));
+}
+
+function closeModal(){document.getElementById("modal").style.display="none";}
+</script>
+
+</body>
+</html>
